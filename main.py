@@ -122,7 +122,7 @@ def run_training(model_type="LSTM"):
     # 核心：配置忽略索引，不计算 PAD 字符的 Loss
     loss_fun = torch.nn.NLLLoss(ignore_index=PAD_ID)
 
-    for epoch in range(20):
+    for epoch in range(30):
         batches_inputs, batches_outputs = generate_batch(
             BATCH_SIZE, poems_vector, word_to_int
         )
@@ -176,8 +176,26 @@ def run_training(model_type="LSTM"):
                 )
 
 
-def to_word(predict, vocabs):
-    sample = np.argmax(predict)
+def to_word(predict, vocabs, temperature=0.8):
+    """
+    使用温度采样替代 argmax 贪婪搜索
+    predict: 形状为 (vocab_len,) 的 1D 数组，包含 log-softmax 后的对数概率
+    """
+    predict = np.array(predict)
+
+    # 规避除以 0 的风险
+    temperature = max(temperature, 1e-5)
+
+    # 将对数概率除以温度，并用 exp 还原为未归一化的概率
+    preds = np.exp(predict / temperature)
+
+    # 归一化为标准的概率分布
+    preds = preds / np.sum(preds)
+
+    # 根据概率分布进行多项式采样
+    probas = np.random.multinomial(1, preds, 1)
+    sample = np.argmax(probas)
+
     if sample >= len(vocabs):
         sample = len(vocabs) - 1
     return vocabs[sample]
@@ -193,7 +211,7 @@ def pretty_print_poem(poem):
             print(s + "。")
 
 
-def gen_poem(begin_word, model_type="LSTM"):
+def gen_poem(begin_word, model_type="LSTM", temperature=0.7):
     poems_vector, word_int_map, vocabularies = process_poems1(
         os.path.join(os.path.dirname(__file__), "poems.txt")
     )
@@ -231,7 +249,8 @@ def gen_poem(begin_word, model_type="LSTM"):
         with torch.no_grad():
             output = rnn_model(input_tensor, is_test=True)
 
-        word = to_word(output.cpu().tolist()[-1], vocabularies)
+        # 传入 temperature 参数
+        word = to_word(output.cpu().tolist()[-1], vocabularies, temperature=temperature)
         poem += word
 
     return poem
@@ -249,4 +268,4 @@ run_training(model_type=CURRENT_MODEL)  # 如果不是训练阶段，请注释�
 start_words = ["日", "红", "山", "夜", "湖", "海", "月"]
 for word in start_words:
     print(f"\n--- 以【{word}】开头的诗句 ({CURRENT_MODEL}) ---")
-    pretty_print_poem(gen_poem(word, model_type=CURRENT_MODEL))
+    pretty_print_poem(gen_poem(word, model_type=CURRENT_MODEL, temperature=0.7))

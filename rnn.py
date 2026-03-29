@@ -94,7 +94,7 @@ class RNN_model(nn.Module):
         batch_size, seq_len, _ = output.size()
         out = output.contiguous().view(batch_size * seq_len, self.lstm_dim)
 
-        out = F.relu(self.fc(out))
+        out = self.fc(out)
         out = self.softmax(out)
         # out 形状: (batch_size * seq_len, vocab_len)
 
